@@ -17,6 +17,182 @@ typedef struct {
     double measured_mhz;
 } CpuClocks;
 
+typedef struct {
+    int physical_cores;
+    int logical_threads;
+    int smt_supported; // Поддерживается ли аппаратно (CPUID)
+    int smt_enabled;   // Включено ли фактически в ОС
+} CpuTopology;
+
+static CpuTopology get_cpu_topology(void) {
+    CpuTopology topo = { 1, omp_get_max_threads(), 0, 0 };
+    if (topo.logical_threads < 1) topo.logical_threads = 1;
+    topo.physical_cores = topo.logical_threads;
+
+    // 1. Проверка аппаратной поддержки SMT/HT через CPUID Leaf 1 (EDX bit 28)
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    if (__get_cpuid_max(0, NULL) >= 1) {
+        __get_cpuid(1, &eax, &ebx, &ecx, &edx);
+        if (edx & (1U << 28)) {
+            topo.smt_supported = 1;
+        }
+    }
+
+#ifdef _WIN32
+    int cores_detected = 0;
+    HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
+
+    // Уровень 1: Windows 7 / Server 2008 R2 и новее (поддержка >64 потоков и групп процессоров)
+    typedef BOOL (WINAPI *GetLogicalProcessorInformationEx_t)(
+        LOGICAL_PROCESSOR_RELATIONSHIP, PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, PDWORD);
+    GetLogicalProcessorInformationEx_t pGetProcInfoEx = hKernel32
+        ? (GetLogicalProcessorInformationEx_t)GetProcAddress(hKernel32, "GetLogicalProcessorInformationEx")
+        : NULL;
+
+    if (pGetProcInfoEx) {
+        DWORD len = 0;
+        pGetProcInfoEx(RelationProcessorCore, NULL, &len);
+        if (len > 0) {
+            BYTE *buf = (BYTE*)malloc(len);
+            if (buf && pGetProcInfoEx(RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)buf, &len)) {
+                int cores = 0;
+                DWORD offset = 0;
+                while (offset < len) {
+                    PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX info =
+                        (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(buf + offset);
+                    if (info->Relationship == RelationProcessorCore) {
+                        cores++;
+                    }
+                    offset += info->Size;
+                }
+                if (cores > 0) {
+                    topo.physical_cores = cores;
+                    cores_detected = 1;
+                }
+            }
+            free(buf);
+        }
+    }
+
+    // Уровень 2: Windows XP SP3 / Server 2003 / Vista (если Ex-версия недоступна)
+    if (!cores_detected) {
+        typedef BOOL (WINAPI *GetLogicalProcessorInformation_t)(
+            PSYSTEM_LOGICAL_PROCESSOR_INFORMATION, PDWORD);
+        GetLogicalProcessorInformation_t pGetProcInfo = hKernel32
+            ? (GetLogicalProcessorInformation_t)GetProcAddress(hKernel32, "GetLogicalProcessorInformation")
+            : NULL;
+
+        if (pGetProcInfo) {
+            DWORD len = 0;
+            pGetProcInfo(NULL, &len);
+            if (len > 0) {
+                PSYSTEM_LOGICAL_PROCESSOR_INFORMATION buf = (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION)malloc(len);
+                if (buf && pGetProcInfo(buf, &len)) {
+                    int cores = 0;
+                    DWORD count = len / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION);
+                    for (DWORD i = 0; i < count; i++) {
+                        if (buf[i].Relationship == RelationProcessorCore) {
+                            cores++;
+                        }
+                    }
+                    if (cores > 0) {
+                        topo.physical_cores = cores;
+                        cores_detected = 1;
+                    }
+                }
+                free(buf);
+            }
+        }
+    }
+
+    // Уровень 3: Windows 2000 / XP RTM (API топологии нет, считаем через CPUID для 1 сокета)
+    if (!cores_detected && topo.logical_threads > 1) {
+        unsigned int max_leaf = __get_cpuid_max(0, NULL);
+        unsigned int v_ebx = 0, v_ecx = 0, v_edx = 0;
+        __get_cpuid(0, &eax, &v_ebx, &v_ecx, &v_edx);
+        int is_amd   = (v_ebx == 0x68747541 && v_edx == 0x69746e65 && v_ecx == 0x444d4163);
+        int is_intel = (v_ebx == 0x756e6547 && v_edx == 0x49656e69 && v_ecx == 0x6c65746e);
+
+        if (is_intel && max_leaf >= 0x04) {
+            __cpuid_count(0x04, 0, eax, ebx, ecx, edx);
+            int max_cores_pkg = ((eax >> 26) & 0x3F) + 1;
+            if (max_cores_pkg > 0 && max_cores_pkg <= topo.logical_threads) {
+                topo.physical_cores = max_cores_pkg;
+            }
+        } else if (is_amd && __get_cpuid_max(0x80000000, NULL) >= 0x80000008) {
+            __get_cpuid(0x80000008, &eax, &ebx, &ecx, &edx);
+            int nc = (ecx & 0xFF) + 1;
+            if (nc > 0 && nc <= topo.logical_threads) {
+                topo.physical_cores = nc;
+            }
+        }
+    }
+
+#elif defined(__linux__)
+    FILE *f = fopen("/proc/cpuinfo", "r");
+    if (f) {
+        char line[512];
+        int phys_id = -1, core_id = -1;
+        uint64_t seen[1024];
+        int unique_cores = 0;
+
+        while (fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "physical id", 11) == 0) {
+                char *p = strchr(line, ':');
+                if (p) phys_id = atoi(p + 1);
+            } else if (strncmp(line, "core id", 7) == 0) {
+                char *p = strchr(line, ':');
+                if (p) core_id = atoi(p + 1);
+            } else if (line[0] == '\n' || line[0] == '\r') {
+                if (phys_id >= 0 && core_id >= 0) {
+                    uint64_t key = ((uint64_t)(uint32_t)phys_id << 32) | (uint32_t)core_id;
+                    int found = 0;
+                    for (int i = 0; i < unique_cores; i++) {
+                        if (seen[i] == key) { found = 1; break; }
+                    }
+                    if (!found && unique_cores < 1024) seen[unique_cores++] = key;
+                }
+                phys_id = -1;
+                core_id = -1;
+            }
+        }
+        if (phys_id >= 0 && core_id >= 0) {
+            uint64_t key = ((uint64_t)(uint32_t)phys_id << 32) | (uint32_t)core_id;
+            int found = 0;
+            for (int i = 0; i < unique_cores; i++) {
+                if (seen[i] == key) { found = 1; break; }
+            }
+            if (!found && unique_cores < 1024) seen[unique_cores++] = key;
+        }
+        fclose(f);
+        if (unique_cores > 0) topo.physical_cores = unique_cores;
+    }
+
+#elif defined(__FreeBSD__)
+    int cores = 0;
+    size_t len = sizeof(cores);
+    if (sysctlbyname("kern.smp.cores", &cores, &len, NULL, 0) == 0 && cores > 0) {
+        topo.physical_cores = cores;
+    }
+#endif
+
+    // 2. Итоговый статус многопоточности
+    if (topo.logical_threads > topo.physical_cores) {
+        topo.smt_enabled = 1;
+        topo.smt_supported = 1;
+    } else if (topo.logical_threads == 1) {
+        // На одноядерных процессорах без HT (Pentium III, Athlon XP, старые Celeron)
+        // бит HTT в CPUID часто выставлен в 1 (означает валидность поля max logical ID = 1)
+        unsigned int max_logical = (ebx >> 16) & 0xFF;
+        if (max_logical <= 1) {
+            topo.smt_supported = 0;
+        }
+    }
+
+    return topo;
+}
+
+
 static inline uint64_t read_tsc_serialized(void) {
     unsigned int eax, ebx, ecx, edx;
     __get_cpuid(0, &eax, &ebx, &ecx, &edx);
@@ -239,6 +415,7 @@ static void get_cpu_details(char *arch_buf, size_t arch_size, char *isa_buf, siz
     unsigned int ext_eax = 0, ext_ebx = 0, ext_ecx = 0, ext_edx = 0;
     int has_ext1 = (max_ext >= 0x80000001) && __get_cpuid(0x80000001, &ext_eax, &ext_ebx, &ext_ecx, &ext_edx);
 
+    if (has_ext1 && (ext_edx & (1U << 29))) APPEND_ISA("x86_64");
     if (has_ext1 && (ext_edx & (1U << 22))) APPEND_ISA("MMX+");
     if (edx & (1U << 25)) APPEND_ISA("SSE");
     if (edx & (1U << 26)) APPEND_ISA("SSE2");
@@ -497,9 +674,12 @@ void print_system_summary(void) {
         }
     }
 
-    
+    CpuTopology topo = get_cpu_topology();
+    const char *smt_str = "Not Supported";
+    if (topo.smt_enabled) { smt_str = "Enabled";
+    } else if (topo.smt_supported) { smt_str = "Disabled"; }
 
-    tee_printf(" Threads:  %d logical processor(s)\n", omp_get_max_threads());
+    tee_printf(" Topology: %d Core(s) / %d Thread(s) (SMT/HT: %s)\n", topo.physical_cores, topo.logical_threads, smt_str);
     tee_printf(" Memory:   %.2f GB RAM\n", ram_gb);
     tee_printf(" OS:       %s\n", os_info);
     tee_printf(" Compiler: GCC %d.%d.%d (OpenMP %s) | Test duration: %.1f s\n\n",
