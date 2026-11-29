@@ -20,29 +20,19 @@ typedef struct {
 typedef struct {
     int physical_cores;
     int logical_threads;
-    int smt_supported; // Поддерживается ли аппаратно (CPUID)
-    int smt_enabled;   // Включено ли фактически в ОС
+    int smt_enabled;
 } CpuTopology;
 
 static CpuTopology get_cpu_topology(void) {
-    CpuTopology topo = { 1, omp_get_max_threads(), 0, 0 };
+    CpuTopology topo = { 1, omp_get_max_threads(), 0 };
     if (topo.logical_threads < 1) topo.logical_threads = 1;
     topo.physical_cores = topo.logical_threads;
-
-    // 1. Проверка аппаратной поддержки SMT/HT через CPUID Leaf 1 (EDX bit 28)
-    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
-    if (__get_cpuid_max(0, NULL) >= 1) {
-        __get_cpuid(1, &eax, &ebx, &ecx, &edx);
-        if (edx & (1U << 28)) {
-            topo.smt_supported = 1;
-        }
-    }
 
 #ifdef _WIN32
     int cores_detected = 0;
     HMODULE hKernel32 = GetModuleHandleA("kernel32.dll");
 
-    // Уровень 1: Windows 7 / Server 2008 R2 и новее (поддержка >64 потоков и групп процессоров)
+    // Уровень 1: Windows 7 / Server 2008 R2 и новее
     typedef BOOL (WINAPI *GetLogicalProcessorInformationEx_t)(
         LOGICAL_PROCESSOR_RELATIONSHIP, PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, PDWORD);
     GetLogicalProcessorInformationEx_t pGetProcInfoEx = hKernel32
@@ -74,7 +64,7 @@ static CpuTopology get_cpu_topology(void) {
         }
     }
 
-    // Уровень 2: Windows XP SP3 / Server 2003 / Vista (если Ex-версия недоступна)
+    // Уровень 2: Windows XP SP3 / Server 2003 / Vista
     if (!cores_detected) {
         typedef BOOL (WINAPI *GetLogicalProcessorInformation_t)(
             PSYSTEM_LOGICAL_PROCESSOR_INFORMATION, PDWORD);
@@ -105,8 +95,9 @@ static CpuTopology get_cpu_topology(void) {
         }
     }
 
-    // Уровень 3: Windows 2000 / XP RTM (API топологии нет, считаем через CPUID для 1 сокета)
+    // Уровень 3: Windows 2000 / XP RTM (через CPUID)
     if (!cores_detected && topo.logical_threads > 1) {
+        unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
         unsigned int max_leaf = __get_cpuid_max(0, NULL);
         unsigned int v_ebx = 0, v_ecx = 0, v_edx = 0;
         __get_cpuid(0, &eax, &v_ebx, &v_ecx, &v_edx);
@@ -176,17 +167,8 @@ static CpuTopology get_cpu_topology(void) {
     }
 #endif
 
-    // 2. Итоговый статус многопоточности
     if (topo.logical_threads > topo.physical_cores) {
         topo.smt_enabled = 1;
-        topo.smt_supported = 1;
-    } else if (topo.logical_threads == 1) {
-        // На одноядерных процессорах без HT (Pentium III, Athlon XP, старые Celeron)
-        // бит HTT в CPUID часто выставлен в 1 (означает валидность поля max logical ID = 1)
-        unsigned int max_logical = (ebx >> 16) & 0xFF;
-        if (max_logical <= 1) {
-            topo.smt_supported = 0;
-        }
     }
 
     return topo;
@@ -675,11 +657,7 @@ void print_system_summary(void) {
     }
 
     CpuTopology topo = get_cpu_topology();
-    const char *smt_str = "Not Supported";
-    if (topo.smt_enabled) { smt_str = "Enabled";
-    } else if (topo.smt_supported) { smt_str = "Disabled"; }
-
-    tee_printf(" Topology: %d Core(s) / %d Thread(s) (SMT/HT: %s)\n", topo.physical_cores, topo.logical_threads, smt_str);
+    tee_printf(" Topology: %d Core(s) / %d Thread(s) (SMT/HT: %s)\n", topo.physical_cores, topo.logical_threads, topo.smt_enabled ? "Enabled" : "No");
     tee_printf(" Memory:   %.2f GB RAM\n", ram_gb);
     tee_printf(" OS:       %s\n", os_info);
     tee_printf(" Compiler: GCC %d.%d.%d (OpenMP %s) | Test duration: %.1f s\n\n",

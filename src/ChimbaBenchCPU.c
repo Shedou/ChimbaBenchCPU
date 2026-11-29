@@ -112,7 +112,7 @@ int __wrap___libc_start_main(int (*main)(int, char **, char **), int argc, char 
 #endif
 
 // ==================================================================== //
-const char *ProjectName = "ChimbaBenchCPU v1.0 (CPU&CacheMem, https://github.com/Shedou/ChimbaBenchCPU)\n";
+const char *ProjectName = "ChimbaBenchCPU v1.1 (CPU&CacheMem, https://github.com/Shedou/ChimbaBenchCPU)\n";
 const char *ProjectLicense = "MIT License - (c) 2026 Андрей Цымбалов (Chimbal)\n";
 
 double TARGET_SECONDS = 2.0;                 // Время прохождения тестов по умолчанию в секундах
@@ -178,46 +178,33 @@ void run_compute_suite(void) {
 char lbl[64];
 
 void run_cachemem_read_test(void) {
-    tee_printf("-= Cache & Memory Read (%d thread(s)) =-\n", omp_get_max_threads());
-    snprintf(lbl, sizeof(lbl), "L1 Read (%zu KB/T)", get_l1_test_size() / 1024); print_metric(lbl, 1, bench_l1_bw, "GB/s");
-    snprintf(lbl, sizeof(lbl), "L2 Read (%zu KB/T)", get_l2_test_size() / 1024); print_metric(lbl, 1, bench_l2_bw, "GB/s");
+    snprintf(lbl, sizeof(lbl), "L1-Read"); print_metric(lbl, 1, bench_l1_bw, "GB/s");
+    snprintf(lbl, sizeof(lbl), "L2-Read"); print_metric(lbl, 1, bench_l2_bw, "GB/s");
     if (g_cache.l3_bytes > 0) {
-        snprintf(lbl, sizeof(lbl), "L3 Read (%.1f MB)", (double)get_l3_test_size() / (1024.0 * 1024.0));
-        print_metric(lbl, 1, bench_l3_bw, "GB/s");
-    } else {
-        print_metric("L3 Read", 0, NULL, "GB/s");
-    }
-    snprintf(lbl, sizeof(lbl), "RAM Read (%zu MB)",   get_ram_test_size() / (1024 * 1024));
-    print_metric(lbl, 1, bench_ram_rd, "GB/s");
+        snprintf(lbl, sizeof(lbl), "L3-Read"); print_metric(lbl, 1, bench_l3_bw, "GB/s");
+    } else { print_metric("L3-Read", 0, NULL, "GB/s"); }
+    snprintf(lbl, sizeof(lbl), "RAM-Read"); print_metric(lbl, 1, bench_ram_rd, "GB/s");
 }
 
 void run_cachemem_write_test(void) {
-    tee_printf("-= Cache & Memory Write (%d thread(s)) =-\n", omp_get_max_threads());
-    snprintf(lbl, sizeof(lbl), "L1 Write (%zu KB/T)", get_l1_test_size() / 1024); print_metric(lbl, 1, bench_l1_wr, "GB/s");
-    snprintf(lbl, sizeof(lbl), "L2 Write (%zu KB/T)", get_l2_test_size() / 1024); print_metric(lbl, 1, bench_l2_wr, "GB/s");
+    snprintf(lbl, sizeof(lbl), "L1-Write"); print_metric(lbl, 1, bench_l1_wr, "GB/s");
+    snprintf(lbl, sizeof(lbl), "L2-Write"); print_metric(lbl, 1, bench_l2_wr, "GB/s");
     if (g_cache.l3_bytes > 0) {
-        snprintf(lbl, sizeof(lbl), "L3 Write (%.1f MB)", (double)get_l3_test_size() / (1024.0 * 1024.0));
-        print_metric(lbl, 1, bench_l3_wr, "GB/s");
-    } else {
-        print_metric("L3 Write", 0, NULL, "GB/s");
-    }
-    snprintf(lbl, sizeof(lbl), "RAM Write (%zu MB)",   get_ram_test_size() / (1024 * 1024));
-    print_metric(lbl, 1, bench_ram_wr, "GB/s");
+        snprintf(lbl, sizeof(lbl), "L3-Write"); print_metric(lbl, 1, bench_l3_wr, "GB/s");
+    } else { print_metric("L3-Write", 0, NULL, "GB/s"); }
+    snprintf(lbl, sizeof(lbl), "RAM-Write"); print_metric(lbl, 1, bench_ram_wr, "GB/s");
 }
 
 
 void run_latency_test(void) {
     omp_set_num_threads(1);
     tee_printf("-= Latency =-\n");
-    snprintf(lbl, sizeof(lbl), "L1 Latency (%zu KB)",   get_l1_test_size() / 1024); print_metric(lbl, 1, bench_l1_lat, "ns");
-    snprintf(lbl, sizeof(lbl), "L2 Latency (%zu KB)",   get_l2_test_size() / 1024); print_metric(lbl, 1, bench_l2_lat, "ns");
+    snprintf(lbl, sizeof(lbl), "L1-Latency"); print_metric(lbl, 1, bench_l1_lat, "ns");
+    snprintf(lbl, sizeof(lbl), "L2-Latency"); print_metric(lbl, 1, bench_l2_lat, "ns");
     if (g_cache.l3_bytes > 0) {
-        snprintf(lbl, sizeof(lbl), "L3 Latency (%.1f MB)", (double)get_l3_test_size() / (1024.0 * 1024.0));
-        print_metric(lbl, 1, bench_l3_lat, "ns");
-    } else {
-        print_metric("L3 Latency", 0, NULL, "ns");
-    }
-    snprintf(lbl, sizeof(lbl), "RAM Latency (%zu MB)",  get_ram_test_size() / (1024 * 1024)); print_metric(lbl, 1, bench_ram_lat, "ns");
+        snprintf(lbl, sizeof(lbl), "L3-Latency"); print_metric(lbl, 1, bench_l3_lat, "ns");
+    } else { print_metric("L3-Latency", 0, NULL, "ns"); }
+    snprintf(lbl, sizeof(lbl), "RAM-Latency"); print_metric(lbl, 1, bench_ram_lat, "ns");
 }
 
 // ==================================================================== //
@@ -261,11 +248,19 @@ int main(int argc, char* argv[]) {
     // Cache and Memory tests
     if (skip_cahcemem == 0) {
         omp_set_num_threads(1);
+        if (g_cache.l3_bytes > 0) {
+            tee_printf(" Test Size: L1 %zu KB/T, L2 %zu KB/T, L3 %.1f MB, RAM %zu MB\n", get_l1_test_size() / 1024, get_l2_test_size() / 1024, (double)get_l3_test_size() / (1024.0 * 1024.0), get_ram_test_size() / (1024 * 1024));
+        } else {
+            tee_printf(" Test Size: L1 %zu KB/T, L2 %zu KB/T, RAM %zu MB\n", get_l1_test_size() / 1024, get_l2_test_size() / 1024, get_ram_test_size() / (1024 * 1024));
+        }
+        //tee_printf(" Test Size: L1 %zu KB/T, L2 %zu KB/T, L3 %.1f MB, RAM %zu MB\n", get_l1_test_size() / 1024, get_l2_test_size() / 1024, (double)get_l3_test_size() / (1024.0 * 1024.0), get_ram_test_size() / (1024 * 1024));
+        tee_printf("-= Cache & Memory (%d thread(s)) =-\n", omp_get_max_threads());
         run_cachemem_read_test();
         run_cachemem_write_test();
         
         if (max_threads > 1) {
             omp_set_num_threads(max_threads);
+            tee_printf("-= Cache & Memory (%d thread(s)) =-\n", omp_get_max_threads());
             run_cachemem_read_test();
             run_cachemem_write_test();
         }

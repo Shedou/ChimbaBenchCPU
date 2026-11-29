@@ -98,7 +98,6 @@ double measure_read_bandwidth(size_t bytes_per_thread, int is_shared) {
     if (!buf) return 0.0;
     memset(buf, 0x3C, total_alloc);
 
-    // Выбираем самый быстрый доступный движок чтения от AVX2 до Scalar
     read_chunk_fn read_fn = read_chunk_scalar;
     if (__builtin_cpu_supports("avx2"))      read_fn = read_chunk_avx2;
     else if (__builtin_cpu_supports("sse2")) read_fn = read_chunk_sse2;
@@ -109,38 +108,59 @@ double measure_read_bandwidth(size_t bytes_per_thread, int is_shared) {
                              ? (2ULL * 1024ULL * 1024ULL / bytes_per_thread) : 1ULL;
     if (inner_repeats < 1) inner_repeats = 1;
 
-    uint64_t total_passes = 0;
-    double start = get_time_sec(), elapsed = 0.0;
+    uint64_t total_thread_passes = 0;
+    double start = 0.0, elapsed = 0.0;
 
-    while (elapsed < TARGET_SECONDS) {
-        #pragma omp parallel
+    #pragma omp parallel reduction(+:total_thread_passes)
+    {
+        int tid = omp_get_thread_num();
+        int num_t = omp_get_num_threads();
+
+        // Прогрев кэша до старта таймера
+        if (!is_shared) {
+            read_fn(buf + (size_t)tid * bytes_per_thread, bytes_per_thread, 0, 64);
+        } else {
+            read_fn(buf, bytes_per_thread, (size_t)tid * 64, (size_t)num_t * 64);
+        }
+
+        #pragma omp barrier
+        #pragma omp master
         {
-            int tid = omp_get_thread_num();
-            int num_t = omp_get_num_threads();
+            start = get_time_sec();
+        }
+        #pragma omp barrier
 
+        // Каждый поток крутит свой цикл независимо без барьеров внутри!
+        while ((get_time_sec() - start) < TARGET_SECONDS) {
             if (!is_shared) {
-                // Каждый поток читает свой собственный кусок L1/L2
                 const uint8_t *my_buf = buf + (size_t)tid * bytes_per_thread;
                 for (uint64_t r = 0; r < inner_repeats; ++r) {
                     read_fn(my_buf, bytes_per_thread, 0, 64);
                 }
             } else {
-                // Общий L3 / RAM делится между всеми потоками с шагом 64 * num_t
                 size_t step_start = (size_t)tid * 64;
                 size_t step_stride = (size_t)num_t * 64;
                 for (uint64_t r = 0; r < inner_repeats; ++r) {
                     read_fn(buf, bytes_per_thread, step_start, step_stride);
                 }
             }
+            total_thread_passes += inner_repeats;
         }
-        total_passes += inner_repeats;
-        elapsed = get_time_sec() - start;
+
+        #pragma omp barrier
+        #pragma omp master
+        {
+            elapsed = get_time_sec() - start;
+        }
     }
 
-    double gb_read = ((double)total_passes * (double)total_alloc) / 1e9;
+    // Каждый поток за один проход (pass) обрабатывает (total_alloc / threads) байт
+    double bytes_per_pass_per_thread = (double)total_alloc / (double)threads;
+    double gb_read = ((double)total_thread_passes * bytes_per_pass_per_thread) / 1e9;
     ALIGNED_FREE(buf);
-    return gb_read / elapsed;
+    return (elapsed > 0.0) ? (gb_read / elapsed) : 0.0;
 }
+
 
 double measure_random_latency(size_t bytes) {
     const size_t stride = 64;
@@ -258,6 +278,7 @@ static void write_chunk_scalar(uint8_t *ptr, size_t bytes, size_t step_start, si
 typedef void (*write_chunk_fn)(uint8_t*, size_t, size_t, size_t);
 
 // Замер пропускной способности записи (per-thread буфер для L1/L2, общий для L3/RAM)
+// Замер пропускной способности записи (per-thread буфер для L1/L2, общий для L3/RAM)
 double measure_write_bandwidth(size_t bytes_per_thread, int is_shared) {
     if (bytes_per_thread == 0) return 0.0;
 
@@ -277,15 +298,30 @@ double measure_write_bandwidth(size_t bytes_per_thread, int is_shared) {
                              ? (2ULL * 1024ULL * 1024ULL / bytes_per_thread) : 1ULL;
     if (inner_repeats < 1) inner_repeats = 1;
 
-    uint64_t total_passes = 0;
-    double start = get_time_sec(), elapsed = 0.0;
+    uint64_t total_thread_passes = 0;
+    double start = 0.0, elapsed = 0.0;
 
-    while (elapsed < TARGET_SECONDS) {
-        #pragma omp parallel
+    #pragma omp parallel reduction(+:total_thread_passes)
+    {
+        int tid = omp_get_thread_num();
+        int num_t = omp_get_num_threads();
+
+        // Прогрев кэша до старта таймера
+        if (!is_shared) {
+            write_fn(buf + (size_t)tid * bytes_per_thread, bytes_per_thread, 0, 64);
+        } else {
+            write_fn(buf, bytes_per_thread, (size_t)tid * 64, (size_t)num_t * 64);
+        }
+
+        #pragma omp barrier
+        #pragma omp master
         {
-            int tid = omp_get_thread_num();
-            int num_t = omp_get_num_threads();
+            start = get_time_sec();
+        }
+        #pragma omp barrier
 
+        // Каждый поток выполняет запись независимо без барьеров внутри цикла
+        while ((get_time_sec() - start) < TARGET_SECONDS) {
             if (!is_shared) {
                 uint8_t *my_buf = buf + (size_t)tid * bytes_per_thread;
                 for (uint64_t r = 0; r < inner_repeats; ++r) {
@@ -298,23 +334,30 @@ double measure_write_bandwidth(size_t bytes_per_thread, int is_shared) {
                     write_fn(buf, bytes_per_thread, step_start, step_stride);
                 }
             }
+            total_thread_passes += inner_repeats;
         }
-        total_passes += inner_repeats;
-        elapsed = get_time_sec() - start;
+
+        #pragma omp barrier
+        #pragma omp master
+        {
+            elapsed = get_time_sec() - start;
+        }
     }
 
-    double gb_written = ((double)total_passes * (double)total_alloc) / 1e9;
+    double bytes_per_pass_per_thread = (double)total_alloc / (double)threads;
+    double gb_written = ((double)total_thread_passes * bytes_per_pass_per_thread) / 1e9;
     ALIGNED_FREE(buf);
-    return gb_written / elapsed;
+    return (elapsed > 0.0) ? (gb_written / elapsed) : 0.0;
 }
 
 
+
 // Адаптивные размеры рабочих наборов:
-// L1, L2 и L3 - половина от размера кэша ядра (гарантирует отсутствие вытеснения кодом/стеком). RAM - по умолчанию 8x от L3
+// // L1 и L2 - четверть от размера кэша ядра, L3 - половина от общего кэша. RAM - по умолчанию 8x от L3
 const size_t MB = 1024ULL * 1024ULL;
 const size_t MIN_RAM_TEST_SIZE = MINIMUM_RAM_TEST_SIZE * MB;
-size_t get_l1_test_size(void)  { return g_cache.l1d_bytes / 2; }
-size_t get_l2_test_size(void)  { return g_cache.l2_bytes / 2; }
+size_t get_l1_test_size(void)  { return g_cache.l1d_bytes / 4; }
+size_t get_l2_test_size(void)  { return g_cache.l2_bytes / 4; }
 size_t get_l3_test_size(void)  { return g_cache.l3_bytes / 2; }
 size_t get_ram_test_size(void) {
     size_t largest_cache = g_cache.l3_bytes;
