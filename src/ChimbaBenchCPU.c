@@ -229,11 +229,20 @@ int main(int argc, char* argv[]) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     char filename[256];
+    char csv_filename[256];
+    char sec_buf[64];
     snprintf(filename, sizeof(filename), "Results/benchmark_%04d-%02d-%02d_%02d-%02d-%02d.txt",
-             t->tm_year + 1900, t->tm_mon + 1, t->tm_mday,
-             t->tm_hour, t->tm_min, t->tm_sec);
+             t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
     g_log_file = fopen(filename, "w");
-    if (!g_log_file) { printf("Warning: Could not open %s for writing.\n", filename); }
+    if (!g_log_file) { printf("Warning: Could not open file for writing.\n"); }
+    
+    snprintf(csv_filename, sizeof(csv_filename), "Results/benchmark_%04d-%02d-%02d_%02d-%02d-%02d.csv",
+             t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
+    g_csv_file = fopen(csv_filename, "w");
+    if (g_csv_file) {
+        fprintf(g_csv_file, "Test,Value,Unit\n");
+        fflush(g_csv_file);
+    }
     
     char exe_md5[33] = {0};
     get_binary_md5(argv[0], exe_md5);        // Получение MD5 хэша исполняемого файла
@@ -241,12 +250,13 @@ int main(int argc, char* argv[]) {
     tee_printf("Executable MD5: %s - %04d-%02d-%02d %02d:%02d:%02d \n", exe_md5,
                 t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
     
-    detect_cache_sizes();                    // Определение размера кэшей
-    print_system_summary();                  // Получение и вывод информации о системе
+    detect_cache_sizes();   // Определение размера кэшей
+    print_system_summary(); // Получение и вывод информации о системе
     
     
     // Cache and Memory tests
     if (skip_cahcemem == 0) {
+        csv_write_section("Cache & Memory (1T)");
         omp_set_num_threads(1);
         if (g_cache.l3_bytes > 0) {
             tee_printf(" Test Size: L1 %zu KB/T, L2 %zu KB/T, L3 %.1f MB, RAM %zu MB\n", get_l1_test_size() / 1024, get_l2_test_size() / 1024, (double)get_l3_test_size() / (1024.0 * 1024.0), get_ram_test_size() / (1024 * 1024));
@@ -260,11 +270,12 @@ int main(int argc, char* argv[]) {
         
         if (max_threads > 1) {
             omp_set_num_threads(max_threads);
+            snprintf(sec_buf, sizeof(sec_buf), "Cache & Memory (%dT)", max_threads); csv_write_section(sec_buf);
             tee_printf("-= Cache & Memory (%d thread(s)) =-\n", omp_get_max_threads());
             run_cachemem_read_test();
             run_cachemem_write_test();
         }
-        
+        csv_write_section("Latency");
         run_latency_test();
     } else {
         tee_printf("-= Cache & Memory Subsystem (Skipped)\n");
@@ -272,18 +283,21 @@ int main(int argc, char* argv[]) {
     
     // Compute tests
     if (skip_compute == 0) {
+        csv_write_section("Compute (1T)");
         omp_set_num_threads(1);
         run_compute_suite();
 
         if (max_threads > 1) {
             omp_set_num_threads(max_threads);
+            snprintf(sec_buf, sizeof(sec_buf), "Compute (%dT)", max_threads); csv_write_section(sec_buf);
             run_compute_suite();
         }
     } else {
         tee_printf("-= Compute (Skipped)\n");
     }
     
-    if (g_log_file) fclose(g_log_file);
+    if (g_log_file) { fclose(g_log_file); g_log_file = NULL; }
+    if (g_csv_file) { fclose(g_csv_file); g_csv_file = NULL; }
     wait_for_exit_key(); // Pause...
     return 0;
 }

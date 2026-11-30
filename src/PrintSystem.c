@@ -2,6 +2,7 @@
 //Copyright (c) 2026 Андрей Цымбалов (Chimbal)
 
 static FILE *g_log_file = NULL;
+static FILE *g_csv_file = NULL;
 
 void tee_printf(const char *fmt, ...) {
     va_list args1, args2;
@@ -22,7 +23,21 @@ void print_metric(const char *name, int supported, double (*fn)(void), const cha
     if (supported) {
         double val = fn();
         tee_printf("%8.2f %s\n", val, unit);
+        if (g_csv_file) {
+            fprintf(g_csv_file, "\"%s\",%.2f,\"%s\"\n", name, val, unit);
+            fflush(g_csv_file);
+        }
     } else {
         tee_printf("not supported\n");
+        if (g_csv_file) {
+            fprintf(g_csv_file, "\"%s\",0,\"%s\"\n", name, unit);
+            fflush(g_csv_file);
+        }
     }
+}
+
+void csv_write_section(const char *title) {
+    if (!g_csv_file) return;
+    fprintf(g_csv_file, "\"--- %s ---\",,\n", title);
+    fflush(g_csv_file);
 }
