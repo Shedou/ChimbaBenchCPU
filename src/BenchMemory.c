@@ -353,12 +353,47 @@ double measure_write_bandwidth(size_t bytes_per_thread, int is_shared) {
 
 
 // Адаптивные размеры рабочих наборов:
-// // L1 и L2 - четверть от размера кэша ядра, L3 - половина от общего кэша. RAM - по умолчанию 8x от L3
 const size_t MB = 1024ULL * 1024ULL;
 const size_t MIN_RAM_TEST_SIZE = MINIMUM_RAM_TEST_SIZE * MB;
-size_t get_l1_test_size(void)  { return g_cache.l1d_bytes / 4; }
-size_t get_l2_test_size(void)  { return g_cache.l2_bytes / 4; }
-size_t get_l3_test_size(void)  { return g_cache.l3_bytes / 2; }
+// L1 - четверть от размера L1D ядра (чтобы 2 потока SMT/HT занимали 50%)
+size_t get_l1_test_size(void) {
+    return g_cache.l1d_bytes / 4;
+}
+
+// L2 - четверть от L2, но не меньше удвоенного L1D (с потолком 3/4 от L2)
+size_t get_l2_test_size(void) {
+    if (g_cache.l2_bytes == 0) return 0;
+
+    size_t size = g_cache.l2_bytes / 4;
+    size_t min_size = g_cache.l1d_bytes * 2;
+    size_t max_size = (g_cache.l2_bytes * 3) / 4;
+    if (size < min_size) {
+        size = min_size;
+    }
+    if (size > max_size) {
+        size = max_size;
+    }
+    return size;
+}
+
+// L3 - половина от L3, но не меньше удвоенного L2 ядра (с потолком 3/4 от L3)
+size_t get_l3_test_size(void) {
+    if (g_cache.l3_bytes == 0) return 0;
+
+    size_t size = g_cache.l3_bytes / 2;
+    size_t min_size = g_cache.l2_bytes * 2;
+    size_t max_size = (g_cache.l3_bytes * 3) / 4;
+    if (size < min_size) {
+        size = min_size;
+    }
+    if (size > max_size) {
+        size = max_size;
+    }
+    return size;
+}
+
+//size_t get_l2_test_size(void)  { return g_cache.l2_bytes / 4; }
+//size_t get_l3_test_size(void)  { return g_cache.l3_bytes / 2; }
 size_t get_ram_test_size(void) {
     size_t largest_cache = g_cache.l3_bytes;
     if (largest_cache == 0) { largest_cache = g_cache.l2_bytes; }
