@@ -1,0 +1,57 @@
+ChimbaBenchCPU v1.1 (CPU&CacheMem, https://github.com/Shedou/ChimbaBenchCPU)
+MIT License - (c) 2026 Андрей Цымбалов (Chimbal)
+Executable MD5: 86e59d9f6a6cad1250a04bae545e6824 - 2026-12-01 11:01:53 
+-=====================- System Summary -=====================-
+ CPU:      AMD Athlon(tm) XP 1500+
+ Arch:     [K7 Thoroughbred | Fam 6, Mod 8, Step 1]
+ ISA:      x87, CMOV, MMX, MMX+, SSE, 3DNow!, 3DNow!+
+ Virt:     Not Supported
+ Clock:    1278 MHz Base | 1260 MHz Measured 
+ Cache:    L1D 64 KB | L1I 64 KB | L2 256 KB | L3 None
+ Topology: 1 Core(s) / 1 Thread(s) (SMT/HT: No)
+ Memory:   1.98 GB RAM
+ OS:       Linux 3.2.0-4-486 (i686)
+ Compiler: GCC 12.2.0 (OpenMP 4.5) | Test duration: 2.0 s
+
+ Test Size: L1 16 KB/T, L2 128 KB/T, RAM 64 MB
+-= Cache & Memory (1 thread(s)) =-
+ L1-Read                     9.82 GB/s
+ L2-Read                     3.98 GB/s
+ L3-Read                 not supported
+ RAM-Read                    1.00 GB/s
+ L1-Write                    9.79 GB/s
+ L2-Write                    3.82 GB/s
+ L3-Write                not supported
+ RAM-Write                   0.75 GB/s
+-= Latency =-
+ L1-Latency                  2.39 ns
+ L2-Latency                 15.99 ns
+ L3-Latency              not supported
+ RAM-Latency               211.56 ns
+
+-= Compute (1 thread(s)) =-
+ FP32-Scalar                 1.15 GFLOPS
+ INT32-Scalar                1.39 GIOPS
+ INT32-MMX                   4.31 GIOPS
+ FP32-SSE                    4.03 GFLOPS
+ FP64-SSE2               not supported
+ INT8-SSE2               not supported
+ INT16-SSE2              not supported
+ INT32-SSE2              not supported
+ INT64-SSE2              not supported
+ INT8/16-SSSE3           not supported
+ INT32-SSE4.1            not supported
+ FP32-AVX                not supported
+ FP64-AVX                not supported
+ FP32-AVX+FMA            not supported
+ FP64-AVX+FMA            not supported
+ INT8-AVX2               not supported
+ INT16-AVX2              not supported
+ INT32-AVX2              not supported
+ INT64-AVX2              not supported
+ INT8-AVX512             not supported
+ INT16-AVX512            not supported
+ INT32-AVX512            not supported
+ INT64-AVX512            not supported
+ FP32-AVX512+FMA         not supported
+ FP64-AVX512+FMA         not supported
