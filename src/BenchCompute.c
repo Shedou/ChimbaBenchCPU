@@ -85,6 +85,7 @@ double bench_fp32_sse(void) {
 // FP32 (AVX)
 __attribute__((target("avx")))
 static double worker_fp32_avx(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256 v0 = _mm256_set1_ps(1.0001f), v1 = _mm256_set1_ps(1.0002f), v2 = _mm256_set1_ps(1.0003f), v3 = _mm256_set1_ps(1.0004f);
     __m256 v4 = _mm256_set1_ps(1.0005f), v5 = _mm256_set1_ps(1.0006f), v6 = _mm256_set1_ps(1.0007f), v7 = _mm256_set1_ps(1.0008f);
     __m256 mul = _mm256_set1_ps(0.999999f), add = _mm256_set1_ps(0.000001f);
@@ -103,6 +104,25 @@ static double worker_fp32_avx(void) {
     }
     volatile float sink = _mm256_cvtss_f32(v0) + _mm256_cvtss_f32(v7); (void)sink;
     return ((double)iters * 128.0) / (elapsed * 1e9);
+#else
+    __m256 v0 = _mm256_set1_ps(1.0001f), v1 = _mm256_set1_ps(1.0002f), v2 = _mm256_set1_ps(1.0003f);
+    __m256 v3 = _mm256_set1_ps(1.0004f), v4 = _mm256_set1_ps(1.0005f), v5 = _mm256_set1_ps(1.0006f);
+    __m256 mul = _mm256_set1_ps(0.999999f), add = _mm256_set1_ps(0.000001f);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_add_ps(_mm256_mul_ps(v0, mul), add); v1 = _mm256_add_ps(_mm256_mul_ps(v1, mul), add);
+            v2 = _mm256_add_ps(_mm256_mul_ps(v2, mul), add); v3 = _mm256_add_ps(_mm256_mul_ps(v3, mul), add);
+            v4 = _mm256_add_ps(_mm256_mul_ps(v4, mul), add); v5 = _mm256_add_ps(_mm256_mul_ps(v5, mul), add);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile float sink = _mm256_cvtss_f32(v0) + _mm256_cvtss_f32(v5); (void)sink;
+    return ((double)iters * 96.0) / (elapsed * 1e9); // 6 векторов * 8 float * 2 ops = 96 FLOP
+#endif
 }
 
 double bench_fp32_avx(void) {
@@ -115,6 +135,7 @@ double bench_fp32_avx(void) {
 // FP32 (AVX+FMA)
 __attribute__((target("avx,fma")))
 static double worker_fp32_avx_fma(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256 v0 = _mm256_set1_ps(1.0001f), v1 = _mm256_set1_ps(1.0002f), v2 = _mm256_set1_ps(1.0003f), v3 = _mm256_set1_ps(1.0004f);
     __m256 v4 = _mm256_set1_ps(1.0005f), v5 = _mm256_set1_ps(1.0006f), v6 = _mm256_set1_ps(1.0007f), v7 = _mm256_set1_ps(1.0008f);
     __m256 mul = _mm256_set1_ps(0.999999f), add = _mm256_set1_ps(0.000001f);
@@ -133,6 +154,25 @@ static double worker_fp32_avx_fma(void) {
     }
     volatile float sink = _mm256_cvtss_f32(v0) + _mm256_cvtss_f32(v7); (void)sink;
     return ((double)iters * 128.0) / (elapsed * 1e9);
+#else
+    __m256 v0 = _mm256_set1_ps(1.0001f), v1 = _mm256_set1_ps(1.0002f), v2 = _mm256_set1_ps(1.0003f);
+    __m256 v3 = _mm256_set1_ps(1.0004f), v4 = _mm256_set1_ps(1.0005f), v5 = _mm256_set1_ps(1.0006f);
+    __m256 mul = _mm256_set1_ps(0.999999f), add = _mm256_set1_ps(0.000001f);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_fmadd_ps(v0, mul, add); v1 = _mm256_fmadd_ps(v1, mul, add);
+            v2 = _mm256_fmadd_ps(v2, mul, add); v3 = _mm256_fmadd_ps(v3, mul, add);
+            v4 = _mm256_fmadd_ps(v4, mul, add); v5 = _mm256_fmadd_ps(v5, mul, add);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile float sink = _mm256_cvtss_f32(v0) + _mm256_cvtss_f32(v5); (void)sink;
+    return ((double)iters * 96.0) / (elapsed * 1e9);
+#endif
 }
 
 double bench_fp32_avx_fma(void) {
@@ -227,6 +267,7 @@ double bench_fp64_sse2(void) {
 // FP64 (AVX)
 __attribute__((target("avx")))
 static double worker_fp64_avx(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256d v0 = _mm256_set1_pd(1.0001), v1 = _mm256_set1_pd(1.0002), v2 = _mm256_set1_pd(1.0003), v3 = _mm256_set1_pd(1.0004);
     __m256d v4 = _mm256_set1_pd(1.0005), v5 = _mm256_set1_pd(1.0006), v6 = _mm256_set1_pd(1.0007), v7 = _mm256_set1_pd(1.0008);
     __m256d mul = _mm256_set1_pd(0.999999), add = _mm256_set1_pd(0.000001);
@@ -245,6 +286,25 @@ static double worker_fp64_avx(void) {
     }
     volatile double sink = _mm256_cvtsd_f64(v0) + _mm256_cvtsd_f64(v7); (void)sink;
     return ((double)iters * 64.0) / (elapsed * 1e9); // 8 векторов * 4 double * 2 ops = 64 FLOP
+#else
+    __m256d v0 = _mm256_set1_pd(1.0001), v1 = _mm256_set1_pd(1.0002), v2 = _mm256_set1_pd(1.0003);
+    __m256d v3 = _mm256_set1_pd(1.0004), v4 = _mm256_set1_pd(1.0005), v5 = _mm256_set1_pd(1.0006);
+    __m256d mul = _mm256_set1_pd(0.999999), add = _mm256_set1_pd(0.000001);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_add_pd(_mm256_mul_pd(v0, mul), add); v1 = _mm256_add_pd(_mm256_mul_pd(v1, mul), add);
+            v2 = _mm256_add_pd(_mm256_mul_pd(v2, mul), add); v3 = _mm256_add_pd(_mm256_mul_pd(v3, mul), add);
+            v4 = _mm256_add_pd(_mm256_mul_pd(v4, mul), add); v5 = _mm256_add_pd(_mm256_mul_pd(v5, mul), add);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile double sink = _mm256_cvtsd_f64(v0) + _mm256_cvtsd_f64(v5); (void)sink;
+    return ((double)iters * 48.0) / (elapsed * 1e9); // 6 векторов * 4 double * 2 ops = 48 FLOP
+#endif
 }
 
 double bench_fp64_avx(void) {
@@ -257,6 +317,7 @@ double bench_fp64_avx(void) {
 // FP64 (AVX+FMA)
 __attribute__((target("avx,fma")))
 static double worker_fp64_avx_fma(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256d v0 = _mm256_set1_pd(1.0001), v1 = _mm256_set1_pd(1.0002), v2 = _mm256_set1_pd(1.0003), v3 = _mm256_set1_pd(1.0004);
     __m256d v4 = _mm256_set1_pd(1.0005), v5 = _mm256_set1_pd(1.0006), v6 = _mm256_set1_pd(1.0007), v7 = _mm256_set1_pd(1.0008);
     __m256d mul = _mm256_set1_pd(0.999999), add = _mm256_set1_pd(0.000001);
@@ -271,10 +332,29 @@ static double worker_fp64_avx_fma(void) {
             v6 = _mm256_fmadd_pd(v6, mul, add); v7 = _mm256_fmadd_pd(v7, mul, add);
             asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5), "+x"(v6), "+x"(v7));
         }
-    iters += batch; elapsed = get_time_sec() - start;
+        iters += batch; elapsed = get_time_sec() - start;
     }
     volatile double sink = _mm256_cvtsd_f64(v0) + _mm256_cvtsd_f64(v7); (void)sink;
     return ((double)iters * 64.0) / (elapsed * 1e9);
+#else
+    __m256d v0 = _mm256_set1_pd(1.0001), v1 = _mm256_set1_pd(1.0002), v2 = _mm256_set1_pd(1.0003);
+    __m256d v3 = _mm256_set1_pd(1.0004), v4 = _mm256_set1_pd(1.0005), v5 = _mm256_set1_pd(1.0006);
+    __m256d mul = _mm256_set1_pd(0.999999), add = _mm256_set1_pd(0.000001);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_fmadd_pd(v0, mul, add); v1 = _mm256_fmadd_pd(v1, mul, add);
+            v2 = _mm256_fmadd_pd(v2, mul, add); v3 = _mm256_fmadd_pd(v3, mul, add);
+            v4 = _mm256_fmadd_pd(v4, mul, add); v5 = _mm256_fmadd_pd(v5, mul, add);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile double sink = _mm256_cvtsd_f64(v0) + _mm256_cvtsd_f64(v5); (void)sink;
+    return ((double)iters * 48.0) / (elapsed * 1e9);
+#endif
 }
 
 double bench_fp64_avx_fma(void) {
@@ -369,6 +449,7 @@ double bench_int8_ssse3(void) {
 // INT8 (AVX2)
 __attribute__((target("avx2")))
 static double worker_int8_avx2(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256i v0 = _mm256_set1_epi8(1), v1 = _mm256_set1_epi8(2), v2 = _mm256_set1_epi8(3), v3 = _mm256_set1_epi8(4);
     __m256i v4 = _mm256_set1_epi8(5), v5 = _mm256_set1_epi8(6), v6 = _mm256_set1_epi8(7), v7 = _mm256_set1_epi8(8);
     __m256i inc = _mm256_set1_epi8(1);
@@ -391,6 +472,28 @@ static double worker_int8_avx2(void) {
     }
     volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v7); (void)sink;
     return ((double)iters * 512.0) / (elapsed * 1e9); // 8 векторов * 32 int8 * 2 ops = 512 IOPS
+#else
+    __m256i v0 = _mm256_set1_epi8(1), v1 = _mm256_set1_epi8(2), v2 = _mm256_set1_epi8(3);
+    __m256i v3 = _mm256_set1_epi8(4), v4 = _mm256_set1_epi8(5), v5 = _mm256_set1_epi8(6);
+    __m256i inc = _mm256_set1_epi8(1);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_add_epi8(v0, inc); v0 = _mm256_xor_si256(v0, v1);
+            v1 = _mm256_add_epi8(v1, inc); v1 = _mm256_xor_si256(v1, v2);
+            v2 = _mm256_add_epi8(v2, inc); v2 = _mm256_xor_si256(v2, v3);
+            v3 = _mm256_add_epi8(v3, inc); v3 = _mm256_xor_si256(v3, v4);
+            v4 = _mm256_add_epi8(v4, inc); v4 = _mm256_xor_si256(v4, v5);
+            v5 = _mm256_add_epi8(v5, inc); v5 = _mm256_xor_si256(v5, v0);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v5); (void)sink;
+    return ((double)iters * 384.0) / (elapsed * 1e9); // 6 векторов * 32 int8 * 2 ops = 384 IOPS
+#endif
 }
 
 double bench_int8_avx2(void) {
@@ -494,6 +597,7 @@ double bench_int16_sse2(void) {
 // INT16 (AVX2)
 __attribute__((target("avx2")))
 static double worker_int16_avx2(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256i v0 = _mm256_set1_epi16(1), v1 = _mm256_set1_epi16(2), v2 = _mm256_set1_epi16(3), v3 = _mm256_set1_epi16(4);
     __m256i v4 = _mm256_set1_epi16(5), v5 = _mm256_set1_epi16(6), v6 = _mm256_set1_epi16(7), v7 = _mm256_set1_epi16(8);
     __m256i inc = _mm256_set1_epi16(1);
@@ -516,6 +620,28 @@ static double worker_int16_avx2(void) {
     }
     volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v7); (void)sink;
     return ((double)iters * 256.0) / (elapsed * 1e9); // 8 векторов * 16 int16 * 2 ops = 256 IOPS
+#else
+    __m256i v0 = _mm256_set1_epi16(1), v1 = _mm256_set1_epi16(2), v2 = _mm256_set1_epi16(3);
+    __m256i v3 = _mm256_set1_epi16(4), v4 = _mm256_set1_epi16(5), v5 = _mm256_set1_epi16(6);
+    __m256i inc = _mm256_set1_epi16(1);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_add_epi16(v0, inc); v0 = _mm256_xor_si256(v0, v1);
+            v1 = _mm256_add_epi16(v1, inc); v1 = _mm256_xor_si256(v1, v2);
+            v2 = _mm256_add_epi16(v2, inc); v2 = _mm256_xor_si256(v2, v3);
+            v3 = _mm256_add_epi16(v3, inc); v3 = _mm256_xor_si256(v3, v4);
+            v4 = _mm256_add_epi16(v4, inc); v4 = _mm256_xor_si256(v4, v5);
+            v5 = _mm256_add_epi16(v5, inc); v5 = _mm256_xor_si256(v5, v0);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v5); (void)sink;
+    return ((double)iters * 192.0) / (elapsed * 1e9); // 6 векторов * 16 int16 * 2 ops = 192 IOPS
+#endif
 }
 
 double bench_int16_avx2(void) {
@@ -611,25 +737,6 @@ double bench_int32_scalar(void) {
 // Изолированный пакет MMX без переменных float/double (не затирает стек x87)
 __attribute__((target("mmx")))
 static uint32_t run_int32_mmx_batch(uint32_t batch) {
-#if defined(__x86_64__) || defined(_M_X64)
-    __m64 v0 = _mm_set1_pi32(1), v1 = _mm_set1_pi32(2), v2 = _mm_set1_pi32(3), v3 = _mm_set1_pi32(4);
-    __m64 v4 = _mm_set1_pi32(5), v5 = _mm_set1_pi32(6), v6 = _mm_set1_pi32(7), v7 = _mm_set1_pi32(8);
-    __m64 inc = _mm_set1_pi32(1);
-    for (uint32_t i = 0; i < batch; ++i) {
-        v0 = _mm_add_pi32(v0, inc); v0 = _mm_xor_si64(v0, v1);
-        v1 = _mm_add_pi32(v1, inc); v1 = _mm_xor_si64(v1, v2);
-        v2 = _mm_add_pi32(v2, inc); v2 = _mm_xor_si64(v2, v3);
-        v3 = _mm_add_pi32(v3, inc); v3 = _mm_xor_si64(v3, v4);
-        v4 = _mm_add_pi32(v4, inc); v4 = _mm_xor_si64(v4, v5);
-        v5 = _mm_add_pi32(v5, inc); v5 = _mm_xor_si64(v5, v6);
-        v6 = _mm_add_pi32(v6, inc); v6 = _mm_xor_si64(v6, v7);
-        v7 = _mm_add_pi32(v7, inc); v7 = _mm_xor_si64(v7, v0);
-        asm volatile("" : "+y"(v0), "+y"(v1), "+y"(v2), "+y"(v3), "+y"(v4), "+y"(v5), "+y"(v6), "+y"(v7));
-    }
-    uint32_t res = (uint32_t)(_mm_cvtsi64_si32(v0) ^ _mm_cvtsi64_si32(v7));
-    _mm_empty();
-    return res;
-#else
     __m64 v0 = _mm_set1_pi32(1), v1 = _mm_set1_pi32(2), v2 = _mm_set1_pi32(3);
     __m64 v3 = _mm_set1_pi32(4), v4 = _mm_set1_pi32(5), v5 = _mm_set1_pi32(6);
     __m64 inc = _mm_set1_pi32(1);
@@ -645,7 +752,6 @@ static uint32_t run_int32_mmx_batch(uint32_t batch) {
     uint32_t res = (uint32_t)(_mm_cvtsi64_si32(v0) ^ _mm_cvtsi64_si32(v5));
     _mm_empty();
     return res;
-#endif
 }
 
 // INT32 (MMX, Pentium MMX / PII / PIII / K6 / Athlon XP)
@@ -661,11 +767,7 @@ static double worker_int32_mmx(void) {
         elapsed = get_time_sec() - start;
     }
     volatile uint32_t sink = acc; (void)sink;
-#if defined(__x86_64__) || defined(_M_X64)
-    return ((double)iters * 32.0) / (elapsed * 1e9); // 8 векторов * 2 int32 * 2 ops = 32 IOPS
-#else
     return ((double)iters * 24.0) / (elapsed * 1e9); // 6 векторов * 2 int32 * 2 ops = 24 IOPS
-#endif
 }
 
 double bench_int32_mmx(void) {
@@ -792,6 +894,7 @@ double bench_int32_sse41(void) {
 // INT32 (AVX2)
 __attribute__((target("avx2")))
 static double worker_int32_avx2(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256i v0 = _mm256_set1_epi32(1), v1 = _mm256_set1_epi32(2), v2 = _mm256_set1_epi32(3), v3 = _mm256_set1_epi32(4);
     __m256i v4 = _mm256_set1_epi32(5), v5 = _mm256_set1_epi32(6), v6 = _mm256_set1_epi32(7), v7 = _mm256_set1_epi32(8);
     __m256i inc = _mm256_set1_epi32(1);
@@ -814,6 +917,28 @@ static double worker_int32_avx2(void) {
     }
     volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v7); (void)sink;
     return ((double)iters * 128.0) / (elapsed * 1e9);
+#else
+    __m256i v0 = _mm256_set1_epi32(1), v1 = _mm256_set1_epi32(2), v2 = _mm256_set1_epi32(3);
+    __m256i v3 = _mm256_set1_epi32(4), v4 = _mm256_set1_epi32(5), v5 = _mm256_set1_epi32(6);
+    __m256i inc = _mm256_set1_epi32(1);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_add_epi32(v0, inc); v0 = _mm256_xor_si256(v0, v1);
+            v1 = _mm256_add_epi32(v1, inc); v1 = _mm256_xor_si256(v1, v2);
+            v2 = _mm256_add_epi32(v2, inc); v2 = _mm256_xor_si256(v2, v3);
+            v3 = _mm256_add_epi32(v3, inc); v3 = _mm256_xor_si256(v3, v4);
+            v4 = _mm256_add_epi32(v4, inc); v4 = _mm256_xor_si256(v4, v5);
+            v5 = _mm256_add_epi32(v5, inc); v5 = _mm256_xor_si256(v5, v0);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v5); (void)sink;
+    return ((double)iters * 96.0) / (elapsed * 1e9); // 6 векторов * 8 int32 * 2 ops = 96 IOPS
+#endif
 }
 
 double bench_int32_avx2(void) {
@@ -918,6 +1043,7 @@ double bench_int64_sse2(void) {
 // INT64 (AVX2)
 __attribute__((target("avx2")))
 static double worker_int64_avx2(void) {
+#if defined(__x86_64__) || defined(_M_X64)
     __m256i v0 = _mm256_set1_epi64x(1), v1 = _mm256_set1_epi64x(2), v2 = _mm256_set1_epi64x(3), v3 = _mm256_set1_epi64x(4);
     __m256i v4 = _mm256_set1_epi64x(5), v5 = _mm256_set1_epi64x(6), v6 = _mm256_set1_epi64x(7), v7 = _mm256_set1_epi64x(8);
     __m256i inc = _mm256_set1_epi64x(1);
@@ -940,6 +1066,28 @@ static double worker_int64_avx2(void) {
     }
     volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v7); (void)sink;
     return ((double)iters * 64.0) / (elapsed * 1e9); // 8 векторов * 4 int64 * 2 ops = 64 IOPS
+#else
+    __m256i v0 = _mm256_set1_epi64x(1), v1 = _mm256_set1_epi64x(2), v2 = _mm256_set1_epi64x(3);
+    __m256i v3 = _mm256_set1_epi64x(4), v4 = _mm256_set1_epi64x(5), v5 = _mm256_set1_epi64x(6);
+    __m256i inc = _mm256_set1_epi64x(1);
+    const uint64_t batch = 50000000ULL; uint64_t iters = 0;
+    #pragma omp barrier
+    double start = get_time_sec(), elapsed = 0.0;
+    while (elapsed < TARGET_SECONDS) {
+        for (uint64_t i = 0; i < batch; ++i) {
+            v0 = _mm256_add_epi64(v0, inc); v0 = _mm256_xor_si256(v0, v1);
+            v1 = _mm256_add_epi64(v1, inc); v1 = _mm256_xor_si256(v1, v2);
+            v2 = _mm256_add_epi64(v2, inc); v2 = _mm256_xor_si256(v2, v3);
+            v3 = _mm256_add_epi64(v3, inc); v3 = _mm256_xor_si256(v3, v4);
+            v4 = _mm256_add_epi64(v4, inc); v4 = _mm256_xor_si256(v4, v5);
+            v5 = _mm256_add_epi64(v5, inc); v5 = _mm256_xor_si256(v5, v0);
+            asm volatile("" : "+x"(v0), "+x"(v1), "+x"(v2), "+x"(v3), "+x"(v4), "+x"(v5));
+        }
+        iters += batch; elapsed = get_time_sec() - start;
+    }
+    volatile int sink = _mm256_cvtsi256_si32(v0) ^ _mm256_cvtsi256_si32(v5); (void)sink;
+    return ((double)iters * 48.0) / (elapsed * 1e9); // 6 векторов * 4 int64 * 2 ops = 48 IOPS
+    #endif
 }
 
 double bench_int64_avx2(void) {
