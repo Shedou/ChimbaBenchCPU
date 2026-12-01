@@ -35,12 +35,12 @@
 // 
 // См. скрипты в каталоге Build-Scripts или следующими командами:
 // 
-// Windows: gcc -O3 -fopenmp -Wall -static ChimbaBenchCPU.c -o ChimbaBenchCPU.exe
-// Linux/FreeBSD Portable: gcc -O3 -fopenmp -Wall -static ChimbaBenchCPU.c -o ChimbaBenchCPU-(Linux/FBSD)
+// Аргументы компилятора (ARGS): -O3 -fopenmp -falign-loops=32 -falign-functions=32 -Wall -static
+// Windows: gcc (ARGS) ChimbaBenchCPU.c -o ChimbaBenchCPU.exe
+// Linux/FreeBSD Portable: gcc (ARGS) ChimbaBenchCPU.c -o ChimbaBenchCPU-(Linux/FBSD)
 // Предупреждение "warning: Using 'dlopen' in statically..." можно проигнорировать при сборке портативной версии бенчмарка в среде Linux.
 // 
 // Linux Dependency hell: gcc -O3 -fopenmp -Wall ChimbaBenchCPU.c -o ChimbaBenchCPU-Linux
-// 
 // Linux x86_64 Less dependency hell: gcc -O3 -fopenmp -Wall ChimbaBenchCPU.c -Wl,--wrap=__libc_start_main -o ChimbaBenchCPU-Linux
 // 
 // w64devkit (build tools for Windows):

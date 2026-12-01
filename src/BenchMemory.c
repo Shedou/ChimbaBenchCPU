@@ -90,6 +90,7 @@ typedef void (*read_chunk_fn)(const uint8_t*, size_t, size_t, size_t);
 
 // Замер пропускной способности чтения (per-thread буфер для L1/L2, общий для L3/RAM)
 double measure_read_bandwidth(size_t bytes_per_thread, int is_shared) {
+    bytes_per_thread &= ~((size_t)63);
     if (bytes_per_thread == 0) return 0.0;
 
     int threads = omp_get_max_threads();
@@ -163,6 +164,7 @@ double measure_read_bandwidth(size_t bytes_per_thread, int is_shared) {
 
 
 double measure_random_latency(size_t bytes) {
+    bytes &= ~((size_t)63);
     const size_t stride = 64;
     const size_t count = bytes / stride;
     if (count < 2) return 0.0;
@@ -280,6 +282,7 @@ typedef void (*write_chunk_fn)(uint8_t*, size_t, size_t, size_t);
 // Замер пропускной способности записи (per-thread буфер для L1/L2, общий для L3/RAM)
 // Замер пропускной способности записи (per-thread буфер для L1/L2, общий для L3/RAM)
 double measure_write_bandwidth(size_t bytes_per_thread, int is_shared) {
+    bytes_per_thread &= ~((size_t)63);
     if (bytes_per_thread == 0) return 0.0;
 
     int threads = omp_get_max_threads();
@@ -355,45 +358,28 @@ double measure_write_bandwidth(size_t bytes_per_thread, int is_shared) {
 // Адаптивные размеры рабочих наборов:
 const size_t MB = 1024ULL * 1024ULL;
 const size_t MIN_RAM_TEST_SIZE = MINIMUM_RAM_TEST_SIZE * MB;
-// L1 - четверть от размера L1D ядра (чтобы 2 потока SMT/HT занимали 50%)
+// L1 — четверть от размера L1D ядра
 size_t get_l1_test_size(void) {
-    return g_cache.l1d_bytes / 4;
+    return (g_cache.l1d_bytes / 4);
 }
 
-// L2 - четверть от L2, но не меньше удвоенного L1D (с потолком 3/4 от L2)
+// L2 — размер L1D + 1/4 от L2
 size_t get_l2_test_size(void) {
     if (g_cache.l2_bytes == 0) return 0;
-
-    size_t size = g_cache.l2_bytes / 4;
-    size_t min_size = g_cache.l1d_bytes * 2;
-    size_t max_size = (g_cache.l2_bytes * 3) / 4;
-    if (size < min_size) {
-        size = min_size;
-    }
-    if (size > max_size) {
-        size = max_size;
-    }
-    return size;
+    return g_cache.l1d_bytes + (g_cache.l2_bytes / 4);
 }
 
-// L3 - половина от L3, но не меньше удвоенного L2 ядра (с потолком 3/4 от L3)
+// L3 — размер L2 + 1/2 от L3 (с потолком 3/4 от L3)
 size_t get_l3_test_size(void) {
     if (g_cache.l3_bytes == 0) return 0;
 
-    size_t size = g_cache.l3_bytes / 2;
-    size_t min_size = g_cache.l2_bytes * 2;
+    size_t size = g_cache.l2_bytes + (g_cache.l3_bytes / 2);
     size_t max_size = (g_cache.l3_bytes * 3) / 4;
-    if (size < min_size) {
-        size = min_size;
-    }
-    if (size > max_size) {
-        size = max_size;
-    }
+
+    if (size > max_size) size = max_size;
     return size;
 }
 
-//size_t get_l2_test_size(void)  { return g_cache.l2_bytes / 4; }
-//size_t get_l3_test_size(void)  { return g_cache.l3_bytes / 2; }
 size_t get_ram_test_size(void) {
     size_t largest_cache = g_cache.l3_bytes;
     if (largest_cache == 0) { largest_cache = g_cache.l2_bytes; }

@@ -6,7 +6,7 @@ if [ ! -e "$OutputDir" ]; then
 	if ! mkdir "$OutputDir"; then echo "Error create output dir..."; fi
 fi
 
-gcc ../src/ChimbaBenchCPU.c -O3 -fopenmp -Wall -static -o "$OutputDir/ChimbaBenchCPU-Linux-x86_64"
+gcc ../src/ChimbaBenchCPU.c -O3 -fopenmp -falign-loops=32 -falign-functions=32 -Wall -static -o "$OutputDir/ChimbaBenchCPU-Linux-x86_64"
 
 if [ $? -eq 0 ]; then
 	echo "Complete!"
