@@ -1,0 +1,93 @@
+ChimbaBenchCPU v1.1 (CPU&CacheMem, https://github.com/Shedou/ChimbaBenchCPU)
+MIT License - (c) 2026 Андрей Цымбалов (Chimbal)
+Executable MD5: 38bee5ae11b3fe8f192806c27fb6114d - 2026-12-15 19:07:10 
+-=====================- System Summary -=====================-
+ CPU:      Intel(R) Core(TM)2 Duo CPU     T5800  @ 2.00GHz
+ Arch:     [Core 2 (65nm Conroe/Merom) | Fam 6, Mod 15, Step 13]
+ ISA:      x87, CMOV, MMX, x86_64, SSE, SSE2, SSE3, SSSE3
+ Virt:     Not Supported
+ Clock:    2000 MHz Base | 1935 MHz Measured 
+ Cache:    L1D 32 KB | L1I 32 KB | L2 2048 KB | L3 None
+ Topology: 2 Core(s) / 2 Thread(s) (SMT/HT: No)
+ Memory:   2.90 GB RAM
+ OS:       Linux 6.1.0-25-amd64 (x86_64)
+ Compiler: GCC 12.2.0 (OpenMP 4.5) | Test duration: 2.0 s
+
+ Test Size: L1 8 KB/T, L2 544 KB/T, RAM 64 MB
+-= Cache & Memory (1 thread(s)) =-
+ L1-Read                    28.56 GB/s
+ L2-Read                    13.08 GB/s
+ L3-Read                 not supported
+ RAM-Read                    3.15 GB/s
+ L1-Write                   22.88 GB/s
+ L2-Write                   12.81 GB/s
+ L3-Write                not supported
+ RAM-Write                   0.92 GB/s
+-= Cache & Memory (2 thread(s)) =-
+ L1-Read                    60.32 GB/s
+ L2-Read                    25.95 GB/s
+ L3-Read                 not supported
+ RAM-Read                    3.23 GB/s
+ L1-Write                   45.56 GB/s
+ L2-Write                   15.61 GB/s
+ L3-Write                not supported
+ RAM-Write                   0.92 GB/s
+-= Latency =-
+ L1-Latency                  1.50 ns
+ L2-Latency                  7.95 ns
+ L3-Latency              not supported
+ RAM-Latency               147.36 ns
+
+-= Compute (1 thread(s)) =-
+ FP32-Scalar                 2.55 GFLOPS
+ INT32-Scalar                4.40 GIOPS
+ INT32-MMX                   5.24 GIOPS
+ FP32-SSE                   10.03 GFLOPS
+ FP64-SSE2                   4.73 GFLOPS
+ INT8-SSE2                  66.37 GIOPS
+ INT16-SSE2                 33.17 GIOPS
+ INT32-SSE2                 16.60 GIOPS
+ INT64-SSE2                  5.95 GIOPS
+ INT8/16-SSSE3              47.85 GIOPS
+ INT32-SSE4.1            not supported
+ FP32-AVX                not supported
+ FP64-AVX                not supported
+ FP32-AVX+FMA            not supported
+ FP64-AVX+FMA            not supported
+ INT8-AVX2               not supported
+ INT16-AVX2              not supported
+ INT32-AVX2              not supported
+ INT64-AVX2              not supported
+ INT8-AVX512             not supported
+ INT16-AVX512            not supported
+ INT32-AVX512            not supported
+ INT64-AVX512            not supported
+ FP32-AVX512+FMA         not supported
+ FP64-AVX512+FMA         not supported
+
+-= Compute (2 thread(s)) =-
+ FP32-Scalar                 5.05 GFLOPS
+ INT32-Scalar                8.76 GIOPS
+ INT32-MMX                  10.43 GIOPS
+ FP32-SSE                   20.08 GFLOPS
+ FP64-SSE2                   9.42 GFLOPS
+ INT8-SSE2                 132.24 GIOPS
+ INT16-SSE2                 66.04 GIOPS
+ INT32-SSE2                 33.06 GIOPS
+ INT64-SSE2                 11.86 GIOPS
+ INT8/16-SSSE3              95.51 GIOPS
+ INT32-SSE4.1            not supported
+ FP32-AVX                not supported
+ FP64-AVX                not supported
+ FP32-AVX+FMA            not supported
+ FP64-AVX+FMA            not supported
+ INT8-AVX2               not supported
+ INT16-AVX2              not supported
+ INT32-AVX2              not supported
+ INT64-AVX2              not supported
+ INT8-AVX512             not supported
+ INT16-AVX512            not supported
+ INT32-AVX512            not supported
+ INT64-AVX512            not supported
+ FP32-AVX512+FMA         not supported
+ FP64-AVX512+FMA         not supported
