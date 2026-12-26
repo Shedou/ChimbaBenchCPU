@@ -119,6 +119,8 @@ double TARGET_SECONDS = 2.0;                 // Время прохождени�
 double TARGET_SECONDS_FAST = 0.5;            // Время прохождения тестов в секундах при ускоренном прохождении (аргумент -fast)
 const size_t TARGET_RAM_MULTIPLIER_SIZE = 8; // Целевой множитель размера теста RAM относительно обьёма кэша. 64 MB L3 * 8 = 512 MB
 const size_t MINIMUM_RAM_TEST_SIZE = 64;     // Минимальный размер для теста RAM в мегабайтах (1 MB = 1024 KB)
+
+int exit_code = 0; // 0 - без ошибок. 1 - общая ошибка или сбой. 2 - предупреждение или частично отработало...
 // ==================================================================== //
 
 // ==================================================================== //
@@ -233,12 +235,14 @@ int main(int argc, char* argv[]) {
     char sec_buf[64];
     snprintf(filename, sizeof(filename), "Results/benchmark_%04d-%02d-%02d_%02d-%02d-%02d.txt",
              t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
-    g_log_file = fopen(filename, "w");
-    if (!g_log_file) { printf("Warning: Could not open file for writing.\n"); }
-    
     snprintf(csv_filename, sizeof(csv_filename), "Results/benchmark_%04d-%02d-%02d_%02d-%02d-%02d.csv",
              t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec);
+    g_log_file = fopen(filename, "w");
     g_csv_file = fopen(csv_filename, "w");
+    if (!g_log_file || !g_csv_file) {
+        printf("Warning: Could not open result file(s) for writing.\n");
+        exit_code = 2;
+    }
     if (g_csv_file) {
         fprintf(g_csv_file, "Test,Value,Unit\n");
         fflush(g_csv_file);
@@ -299,5 +303,5 @@ int main(int argc, char* argv[]) {
     if (g_log_file) { fclose(g_log_file); g_log_file = NULL; }
     if (g_csv_file) { fclose(g_csv_file); g_csv_file = NULL; }
     wait_for_exit_key(); // Pause...
-    return 0;
+    return exit_code;
 }

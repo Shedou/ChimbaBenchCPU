@@ -11,14 +11,14 @@ ChimbaBenchCPU is a lightweight, open-source, cross-platform benchmark designed 
 
 ## Usage / Использование
 
-Распаковать актуальный официальный архив с программой и запустить подходящую версию исполняемого файла для Linux, Windows или FreeBSD. Результаты тестирования будут сохраняться в файл внутри каталога `Results`, рядом с исполняемым файлом.
+Распаковать актуальный официальный архив с программой и запустить подходящую версию исполняемого файла для Linux, Windows или FreeBSD. Результаты тестирования автоматически сохраняются в файлы внутри каталога `Results` в текущем рабочем каталоге.
 
 Дополнительные параметры запуска можно узнать запустив программу с аргументом `-help` или `--help`. Параметры могут меняться в зависимости от версии бенчмарка.
 
 <details>
   <summary>English translation</summary>
 
-Unpack the latest official archive containing the program and run the appropriate version of the executable file for Linux, Windows, or FreeBSD. Test results will be saved to a file within the `Results` directory, located next to the executable file.
+Unpack the latest official archive containing the program and run the appropriate version of the executable file for Linux, Windows, or FreeBSD. Test results are automatically saved to files within the `Results` directory, located in the current working directory.
 
 Additional launch parameters can be found by running the program with the `-help` or `--help` argument. The available parameters may vary depending on the version of the benchmark.
 
